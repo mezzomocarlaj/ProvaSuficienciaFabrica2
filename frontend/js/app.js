@@ -83,6 +83,7 @@ async function loadTasks() {
     if (result.success) {
         tasks = result.data.tasks;
         renderTasks();
+        updateTasksCounter();
     } else {
         if (result.status === 401) {
             logout();
@@ -143,12 +144,31 @@ async function deleteTask(taskId) {
     }
 }
 
+function updateTasksCounter() {
+    const tasksCountElement = document.getElementById('tasksCount');
+    if (tasksCountElement) {
+        const count = tasks.length;
+        let text = '';
+
+        if (count === 0) {
+            text = 'Nenhuma tarefa';
+        } else if (count === 1) {
+            text = '1 tarefa';
+        } else {
+            text = `${count} tarefas`;
+        }
+
+        tasksCountElement.textContent = text;
+        console.log(`DEBUG: Contador atualizado para: ${text}`);
+    }
+}
+
 // UI functions
 function renderTasks() {
     const tasksList = document.getElementById('tasksList');
 
     if (tasks.length === 0) {
-        tasksList.innerHTML = '<p class="no-tasks">Nenhuma tarefa cadastrada ainda.</p>';
+        tasksList.innerHTML = '<div class="no-tasks"><p>📝 Nenhuma tarefa cadastrada ainda.</p><p>Use o formulário acima para criar sua primeira tarefa!</p></div>';
         return;
     }
 
@@ -163,8 +183,8 @@ function renderTasks() {
                 </small>
             </div>
             <div class="task-actions">
-                <button class="btn-edit" onclick="editTask(${task.id})">Editar</button>
-                <button class="btn-delete" onclick="deleteTask(${task.id})">Excluir</button>
+                <button class="btn-edit" onclick="editTask(${task.id})">✏️ Editar</button>
+                <button class="btn-delete" onclick="deleteTask(${task.id})">🗑️ Excluir</button>
             </div>
         </div>
     `).join('');
@@ -181,7 +201,7 @@ function editTask(taskId) {
     editingTaskId = taskId;
 
     // Scroll to form
-    document.querySelector('.task-form').scrollIntoView({ behavior: 'smooth' });
+    document.querySelector('.task-form-container').scrollIntoView({ behavior: 'smooth' });
 }
 
 function cancelEdit() {
@@ -228,40 +248,51 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        if (editingTaskId) {
-            await updateTask(editingTaskId, title, description);
-        } else {
-            await createTask(title, description);
+        // Desabilitar botão durante envio
+        const submitBtn = document.querySelector('#taskForm button[type="submit"]');
+        const originalText = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="btn-loading">Salvando...</span>';
+
+        try {
+            if (editingTaskId) {
+                await updateTask(editingTaskId, title, description);
+            } else {
+                await createTask(title, description);
+            }
+        } finally {
+            // Reabilitar botão
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalText;
         }
     });
 
-    // Add cancel button for editing
-    const cancelBtn = document.createElement('button');
-    cancelBtn.type = 'button';
-    cancelBtn.textContent = 'Cancelar';
-    cancelBtn.className = 'btn-cancel';
-    cancelBtn.style.display = 'none';
-    cancelBtn.onclick = cancelEdit;
+    // Add cancel button for editing (only if doesn't exist)
+    if (!document.querySelector('.btn-cancel')) {
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.textContent = 'Cancelar';
+        cancelBtn.className = 'btn-cancel';
+        cancelBtn.style.display = 'none';
+        cancelBtn.onclick = cancelEdit;
 
-    taskForm.appendChild(cancelBtn);
+        const formActions = document.querySelector('.form-actions');
+        formActions.appendChild(cancelBtn);
+    }
 
-    // Show/hide cancel button based on editing state
-    const originalObserver = new MutationObserver(function(mutations) {
-        mutations.forEach(function(mutation) {
-            if (mutation.type === 'childList') {
-                const submitBtn = document.querySelector('#taskForm button[type="submit"]');
-                const cancelBtn = document.querySelector('.btn-cancel');
+    // Monitor form changes to show/hide cancel button
+    const observer = new MutationObserver(function() {
+        const submitBtn = document.querySelector('#taskForm button[type="submit"]');
+        const cancelBtn = document.querySelector('.btn-cancel');
 
-                if (submitBtn && submitBtn.textContent === 'Atualizar Tarefa') {
-                    cancelBtn.style.display = 'inline-block';
-                } else {
-                    cancelBtn.style.display = 'none';
-                }
-            }
-        });
+        if (submitBtn && submitBtn.textContent.includes('Atualizar')) {
+            cancelBtn.style.display = 'inline-block';
+        } else {
+            cancelBtn.style.display = 'none';
+        }
     });
 
-    originalObserver.observe(taskForm, { childList: true, subtree: true });
+    observer.observe(taskForm, { childList: true, subtree: true, characterData: true });
 });
 
 // Expose functions globally for onclick handlers
