@@ -1,4 +1,4 @@
 backend/__pycache__/*
-backend/venv/*
-backend/instance/*
+venv/*
+instance/*
 *.pdf
